@@ -1,0 +1,9 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+
+https://{$BOOKS_BACKEND_HOST}:8443 {
+	tls /tls/fullchain.pem /tls/privkey.pem
+	reverse_proxy /v1/* backend:8080
+}

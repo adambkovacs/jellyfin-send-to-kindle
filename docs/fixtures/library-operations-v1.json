@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "publication": {
+    "title": "The Example Change Companion Journal",
+    "authors": [
+      "Sample Author"
+    ],
+    "kind": "companion_journal",
+    "related_work": {
+      "title": "The Example Change",
+      "relationship": "companion_to"
+    },
+    "identifiers": {},
+    "evidence": [
+      {
+        "field": "kind",
+        "value": "companion_journal",
+        "source": "cover_ocr",
+        "location": "page 1",
+        "role": "title"
+      }
+    ],
+    "conflicts": [],
+    "status": "identified"
+  },
+  "capabilities": {
+    "capabilities": [
+      "books.manage",
+      "books.upload"
+    ]
+  },
+  "preview": {
+    "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "title": "The Example Change Companion Journal",
+    "author": "Sample Author",
+    "confirmationToken": "opaque-test-token",
+    "expiresAt": "2026-11-27T20:05:00Z"
+  },
+  "trashRequest": {
+    "confirmationToken": "opaque-test-token",
+    "idempotencyKey": "61a75e41-e39c-4c6a-b35c-b9eb54dfe916"
+  },
+  "trashReceipt": {
+    "receiptId": "1fcd2ab5-a644-46ec-9b59-f9320ca06ca7",
+    "bookId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "title": "The Example Change Companion Journal",
+    "author": "Sample Author",
+    "operation": "trash",
+    "status": "trashed",
+    "indexing": "pending",
+    "updatedAt": "2026-11-27T20:01:00Z"
+  },
+  "restoreRequest": {
+    "idempotencyKey": "f8c1b60c-619e-4384-81c1-2b6fa88d153a"
+  },
+  "uploadReview": {
+    "uploadId": "ea50317b-b1e4-4329-8879-b1922799df29",
+    "status": "needs_review",
+    "publication": {
+      "title": "The Example Change Companion Journal",
+      "authors": [
+        "Sample Author"
+      ],
+      "kind": "companion_journal",
+      "related_work": {
+        "title": "The Example Change",
+        "relationship": "companion_to"
+      },
+      "identifiers": {},
+      "evidence": [
+        {
+          "field": "kind",
+          "value": "companion_journal",
+          "source": "cover_ocr",
+          "location": "page 1",
+          "role": "title"
+        }
+      ],
+      "conflicts": [
+        "missing_credited_author"
+      ],
+      "status": "needs_review"
+    },
+    "indexing": "pending"
+  },
+  "errors": [
+    {
+      "error": "invalid_request"
+    },
+    {
+      "error": "unauthorized"
+    },
+    {
+      "error": "forbidden"
+    },
+    {
+      "error": "unavailable"
+    },
+    {
+      "error": "stale_confirmation"
+    },
+    {
+      "error": "confirmation_used"
+    },
+    {
+      "error": "key_conflict"
+    },
+    {
+      "error": "busy"
+    },
+    {
+      "error": "restore_conflict"
+    },
+    {
+      "error": "reconciliation_required"
+    },
+    {
+      "error": "expired"
+    },
+    {
+      "error": "unsupported_layout"
+    }
+  ]
+}

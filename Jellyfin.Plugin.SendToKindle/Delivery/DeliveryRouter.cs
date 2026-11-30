@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Enums;
+using Jellyfin.Plugin.SendToKindle.LibraryManagement;
 using Jellyfin.Plugin.SendToKindle.Settings;
 using MediaBrowser.Controller.Library;
 using Microsoft.Extensions.Hosting;
@@ -15,7 +16,8 @@ internal sealed class DeliveryRouter(
     RemoteDeliveryClient remote,
     StandaloneDelivery standalone,
     DeliveryJournal journal,
-    ILogger<DeliveryRouter> logger) : BackgroundService, IDeliveryClient
+    ILogger<DeliveryRouter> logger,
+    RemoteLibraryOperationsClient? libraryOperations = null) : BackgroundService, IDeliveryClient
 {
     private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(
         new BoundedChannelOptions(1) { SingleReader = true, FullMode = BoundedChannelFullMode.DropWrite });
@@ -28,7 +30,7 @@ internal sealed class DeliveryRouter(
             return Task.FromResult(standalone.Options(settings, userId, bookId));
         }
 
-        RequireServiceAdministrator(userId);
+        RequireServiceUser(userId);
         return remote.GetOptionsAsync(userId, bookId, cancellationToken);
     }
 
@@ -46,14 +48,26 @@ internal sealed class DeliveryRouter(
         DeliveryMode mode = pinned?.Mode ?? settings!.Mode;
         if (mode == DeliveryMode.Service)
         {
-            RequireServiceAdministrator(userId);
+            RequireServiceUser(userId);
         }
-        else if (settings is not null)
+        else if (settings is not null && libraryOperations is not null
+                 && ReadJournal(() => journal.FindInactive(bookId)) is { } interrupted)
         {
             standalone.ValidateRequest(settings, request);
+            try
+            {
+                await libraryOperations.RecoverTrashAsync(journal, interrupted).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (IsStorageError(exception))
+            {
+                throw new DeliveryException(503, "unavailable");
+            }
         }
 
-        var (entry, isReplay) = ReadJournal(() => journal.Reserve(request, mode));
+        Action? validate = mode == DeliveryMode.Smtp && settings is not null
+            ? () => standalone.ValidateRequest(settings, request)
+            : null;
+        var (entry, isReplay) = ReadJournal(() => journal.Reserve(request, mode, validate));
         if (entry.Mode == DeliveryMode.Smtp)
         {
             // Replays return their original receipt even if that device is now disabled.
@@ -66,7 +80,7 @@ internal sealed class DeliveryRouter(
         }
 
         // Another request could have pinned this key to the service while settings changed.
-        RequireServiceAdministrator(userId);
+        RequireServiceUser(userId);
         var submission = await remote.SubmitAsync(userId, bookId, deviceId, format, idempotencyKey, cancellationToken)
             .ConfigureAwait(false);
         ReadJournal(() =>
@@ -88,7 +102,7 @@ internal sealed class DeliveryRouter(
 
         if (entry?.Mode == DeliveryMode.Service || ReadSettings().Mode == DeliveryMode.Service)
         {
-            RequireServiceAdministrator(userId);
+            RequireServiceUser(userId);
             return remote.GetStatusAsync(userId, jobId, cancellationToken);
         }
 
@@ -117,15 +131,21 @@ internal sealed class DeliveryRouter(
         }
     }
 
-    private void RequireServiceAdministrator(Guid userId)
+    private void RequireServiceUser(Guid userId)
     {
         var user = userManager.GetUserById(userId);
-        if (user is null || !user.HasPermission(PermissionKind.IsAdministrator)
-            || user.HasPermission(PermissionKind.IsDisabled))
+        if (user is null || user.HasPermission(PermissionKind.IsDisabled)
+            || !user.HasPermission(PermissionKind.EnableContentDownloading)
+            || !ServiceUserAllowed(userId, user.HasPermission(PermissionKind.IsAdministrator),
+                Environment.GetEnvironmentVariable("KINDLE_DELIVERY_ALLOWED_USER_IDS")))
         {
             throw new DeliveryException(403, "forbidden");
         }
     }
+
+    internal static bool ServiceUserAllowed(Guid userId, bool administrator, string? configuredUsers) =>
+        administrator || (configuredUsers ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Any(value => Guid.TryParse(value, out Guid allowed) && allowed == userId);
 
     private KindleSettings ReadSettings() => ReadJournal(settingsStore.Read);
 

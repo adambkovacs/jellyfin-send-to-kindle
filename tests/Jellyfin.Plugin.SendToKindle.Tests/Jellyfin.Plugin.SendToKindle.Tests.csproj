@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../Jellyfin.Plugin.SendToKindle/Jellyfin.Plugin.SendToKindle.csproj" />
+    <None Include="../../docs/fixtures/library-operations-v1.json" Link="library-operations-v1.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/fixtures/delivery-v1.json" Link="delivery-v1.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

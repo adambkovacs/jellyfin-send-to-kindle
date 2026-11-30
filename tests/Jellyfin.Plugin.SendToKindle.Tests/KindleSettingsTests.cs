@@ -28,6 +28,35 @@ public sealed class KindleSettingsTests : IDisposable
     }
 
     [Fact]
+    public void UploadCredentialsStayBoundToTheirBackendAcrossSettingsRevisions()
+    {
+        var store = CreateStore();
+        var library = Guid.NewGuid();
+        KindleSettings Update(string? endpoint, string? token) => new()
+        {
+            Revision = store.Read().Revision,
+            Mode = DeliveryMode.Service,
+            BooksUpload = endpoint is null ? null : new BooksUploadSettings
+            {
+                LibraryId = library, BackendUrl = endpoint, BridgeToken = token,
+            },
+        };
+
+        var initial = Update("https://first.example.invalid/books", "synthetic-token");
+        Assert.Null(store.Save(initial, false, false));
+        Assert.Equal("settings_changed", store.Save(initial, false, false));
+        Assert.Null(store.Save(Update(null, null), false, false));
+        Assert.Equal("synthetic-token", store.Read().BooksUpload?.BridgeToken);
+        Assert.Null(store.Save(Update("https://first.example.invalid/books/", null), false, false));
+        Assert.Equal("synthetic-token", store.Read().BooksUpload?.BridgeToken);
+        Assert.Null(store.Save(Update("https://second.example.invalid/books", null), false, false));
+        Assert.Null(store.Read().BooksUpload?.BridgeToken);
+        Assert.Equal("invalid_settings", store.Save(Update("http://second.example.invalid", "replacement"), false, false));
+        Assert.Null(store.Save(Update("https://second.example.invalid/books", "replacement"), false, false));
+        Assert.Equal("replacement", store.Read().BooksUpload?.BridgeToken);
+    }
+
+    [Fact]
     public void SavePersistsPrivatelyAndRejectsStaleEdits()
     {
         KindleSettingsStore store = CreateStore();
@@ -141,7 +170,8 @@ public sealed class KindleSettingsTests : IDisposable
     {
         KindleSettingsStore store = CreateStore();
         string testValue = Guid.NewGuid().ToString("N");
-        Assert.Null(store.Save(CreateSettings(Guid.Empty, "smtp.example.invalid", testValue, testValue), false, false));
+        Assert.Null(store.Save(CreateSettings(Guid.Empty, "smtp.example.invalid", testValue, testValue,
+            upload: new BooksUploadSettings { BackendUrl = "https://upload.example.invalid", BridgeToken = testValue }), false, false));
 
         IUserManager users = DispatchProxy.Create<IUserManager, UserProxy>();
         var user = new User("synthetic", "synthetic", "synthetic");
@@ -164,6 +194,9 @@ public sealed class KindleSettingsTests : IDisposable
         Assert.Equal(20 * 1024 * 1024, response.RootElement.GetProperty("smtp").GetProperty("maxAttachmentBytes").GetInt64());
         Assert.True(response.RootElement.GetProperty("smtp").GetProperty("passwordConfigured").GetBoolean());
         Assert.True(response.RootElement.GetProperty("googleBooksKeyConfigured").GetBoolean());
+        var upload = response.RootElement.GetProperty("booksUpload");
+        Assert.True(upload.GetProperty("bridgeTokenConfigured").GetBoolean());
+        Assert.False(upload.TryGetProperty("bridgeToken", out _));
         Assert.False(response.RootElement.GetProperty("googleBooksWorkLookupEnabled").GetBoolean());
         Assert.Empty(response.RootElement.GetProperty("recipients")[0].GetProperty("allowedUserIds").EnumerateArray());
 
@@ -201,11 +234,12 @@ public sealed class KindleSettingsTests : IDisposable
         return new KindleSettingsStore(_directory.FullName, _ => null);
     }
 
-    private static KindleSettings CreateSettings(Guid revision, string host, string? password, string? key, string id = "")
+    private static KindleSettings CreateSettings(Guid revision, string host, string? password, string? key, string id = "", BooksUploadSettings? upload = null)
     {
         return new KindleSettings
         {
             Revision = revision,
+            BooksUpload = upload,
             Mode = DeliveryMode.Smtp,
             Smtp = new SmtpSettings { Host = host, Sender = SyntheticAddress(), Password = password },
             Recipients = [new RecipientSettings { Id = id, Label = "Reader", Address = SyntheticAddress() }],

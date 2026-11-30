@@ -1,0 +1,7 @@
+.env
+.env.*
+*.pem
+*.key
+.venv/
+.scratch/
+compose.override.yaml

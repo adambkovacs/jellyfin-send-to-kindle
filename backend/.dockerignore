@@ -1,0 +1,15 @@
+*
+!app.py
+!config.py
+!importer.py
+!indexing.py
+!indexing_queue.py
+!jellyfin.py
+!library_operations.py
+!library_writer.py
+!management.py
+!staged_uploads.py
+!uploads.py
+!wsgi.py
+!identification/
+!identification/*.py

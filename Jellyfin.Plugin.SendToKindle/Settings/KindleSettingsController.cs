@@ -2,6 +2,7 @@ using System.Text.Json;
 using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Enums;
 using Jellyfin.Plugin.SendToKindle.Delivery;
+using Jellyfin.Plugin.SendToKindle.LibraryManagement;
 using MediaBrowser.Common.Api;
 using MediaBrowser.Controller.Library;
 using Microsoft.AspNetCore.Authorization;
@@ -17,7 +18,8 @@ namespace Jellyfin.Plugin.SendToKindle.Settings;
 public sealed class KindleSettingsController(
     IUserManager users,
     IKindleSettingsStore store,
-    ISmtpConnectionTester smtpTester) : ControllerBase
+    ISmtpConnectionTester smtpTester,
+    RemoteLibraryOperationsClient? libraryOperations = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions WireJson = new(JsonSerializerDefaults.Web);
 
@@ -35,6 +37,16 @@ public sealed class KindleSettingsController(
             return WireResponse(new
             {
                 settings.Revision,
+                defaultDeliveryFormat = settings.DefaultDeliveryFormat ?? "original",
+                booksUpload = settings.BooksUpload is { } upload ? new
+                {
+                    upload.LibraryId,
+                    upload.BackendUrl,
+                    bridgeTokenConfigured = BooksUploadSettings.ValidToken(upload.BridgeToken),
+                } : null,
+                uploadFromEnvironment = settings.BooksUpload is null
+                    && BooksUploadSettings.NormalizeBackend(Environment.GetEnvironmentVariable("BOOKS_UPLOAD_BACKEND_URL")) is not null
+                    && BooksUploadSettings.ValidToken(Environment.GetEnvironmentVariable("BOOKS_UPLOAD_BRIDGE_TOKEN")),
                 settings.Mode,
                 smtp = new
                 {
@@ -124,6 +136,29 @@ public sealed class KindleSettingsController(
         catch (Exception exception) when (IsStorageFailure(exception) || exception is DeliveryException)
         {
             return Error(StatusCodes.Status503ServiceUnavailable, "connection_failed");
+        }
+    }
+
+    [HttpGet("UploadStorage")]
+    public async Task<IActionResult> CheckUploadStorage(CancellationToken cancellationToken)
+    {
+        if (!IsAdministrator()) return StatusCode(StatusCodes.Status403Forbidden);
+        try
+        {
+            if (store.Read().BooksUpload?.LibraryId is not { } libraryId || libraryOperations is null)
+                return Error(StatusCodes.Status400BadRequest, "invalid_settings");
+
+            var actor = Guid.ParseExact(User.FindFirst("Jellyfin-UserId")!.Value, "N");
+            await libraryOperations.CheckUploadStorageAsync(actor, libraryId, cancellationToken).ConfigureAwait(false);
+            return WireResponse(new { libraryId, ready = true });
+        }
+        catch (LibraryOperationException exception)
+        {
+            return Error(exception.StatusCode, exception.Error);
+        }
+        catch (Exception exception) when (IsStorageFailure(exception))
+        {
+            return Error(StatusCodes.Status503ServiceUnavailable, "settings_unavailable");
         }
     }
 

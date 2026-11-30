@@ -82,6 +82,28 @@
                     <label class="kindle-check" data-field="googleClearRow" hidden><input data-field="googleClear" type="checkbox"> Remove saved key</label>
                 </div>
             </section>
+            <section class="kindle-section" aria-labelledby="books-upload-settings-heading">
+                <h2 id="books-upload-settings-heading">Books upload</h2>
+                <label>Books library <select data-field="booksLibrary"></select></label>
+                <label>Upload backend HTTPS URL <input data-field="uploadUrl" type="url" maxlength="2048" autocomplete="off"></label>
+                <label>Upload backend API key <input data-field="uploadToken" type="password" maxlength="512" autocomplete="new-password"></label>
+                <p class="kindle-details" data-field="uploadTokenStatus"></p>
+                <div class="kindle-actions">
+                    <button type="button" data-field="storageCheck">Check saved storage mapping</button>
+                    <p data-field="storageStatus" role="status"></p>
+                </div>
+            </section>
+            <section class="kindle-section" aria-labelledby="delivery-format-heading">
+                <h2 id="delivery-format-heading">Delivery format</h2>
+                <label>Default format
+                    <select data-field="defaultFormat">
+                        <option value="original">Original</option>
+                        <option value="epub">EPUB</option>
+                        <option value="reflow-pdf">Reflowed PDF</option>
+                        <option value="ocr-pdf">OCR PDF</option>
+                    </select>
+                </label>
+            </section>
             <div class="kindle-actions">
                 <button type="submit" data-field="save" disabled>Save settings</button>
                 <button type="button" data-field="reload">Reload saved settings</button>
@@ -122,6 +144,7 @@
             });
             let settings;
             let users = null;
+            let booksLibraries = null;
             let busy = false;
             let dirty = false;
             const rows = new Map();
@@ -240,6 +263,26 @@
                 field('googleWorkEnabled').checked = value.googleBooksWorkLookupEnabled === true;
                 displaySecret('password', 'passwordStatus', 'passwordClearRow', 'passwordClear', value.smtp.passwordConfigured, value.smtp.passwordFromEnvironment);
                 displaySecret('googleKey', 'googleStatus', 'googleClearRow', 'googleClear', value.googleBooksKeyConfigured, value.googleBooksKeyFromEnvironment);
+                const upload = value.booksUpload;
+                field('uploadUrl').value = upload?.backendUrl || '';
+                field('uploadToken').value = '';
+                field('defaultFormat').value = value.defaultDeliveryFormat || 'original';
+                field('uploadTokenStatus').textContent = value.uploadFromEnvironment
+                    ? 'Backend configured through the server environment.'
+                    : upload?.bridgeTokenConfigured
+                        ? 'Key configured. Enter a replacement to change it.'
+                        : 'Key unconfigured.';
+                field('storageStatus').textContent = '';
+                const librarySelect = field('booksLibrary');
+                librarySelect.replaceChildren(new Option('Choose a Books library', ''));
+                for (const folder of booksLibraries || []) librarySelect.add(new Option(folder.Name, folder.ItemId));
+                if (upload?.libraryId) {
+                    const savedId = upload.libraryId.replaceAll('-', '').toLowerCase();
+                    if (![...librarySelect.options].some(option => option.value === savedId))
+                        librarySelect.add(new Option('Saved library (unavailable)', savedId));
+                    librarySelect.value = savedId;
+                }
+                librarySelect.disabled = !booksLibraries;
                 rows.clear();
                 field('recipients').replaceChildren();
                 value.recipients.forEach(recipient => appendRecipient(recipient));
@@ -264,6 +307,8 @@
                     if (settings) {
                         field('password').disabled = settings.smtp.passwordFromEnvironment;
                         field('googleKey').disabled = settings.googleBooksKeyFromEnvironment;
+                        field('booksLibrary').disabled = !booksLibraries;
+                        field('storageCheck').disabled = !settings.booksUpload?.libraryId;
                     }
                     busy = false;
                     refresh();
@@ -283,8 +328,14 @@
                                 return null;
                             }
                         };
-                        const [value, accountList] = await Promise.all([request('GET'), loadUsers()]);
+                        const [value, accountList, folders] = await Promise.all([request('GET'), loadUsers(),
+                            window.ApiClient.ajax({ type: 'GET', url: window.ApiClient.getUrl('Library/VirtualFolders'), dataType: 'json' })
+                                .catch(() => null)
+                        ]);
                         users = Array.isArray(accountList) ? accountList : null;
+                        booksLibraries = Array.isArray(folders) ? folders.filter(folder => folder.CollectionType === 'books'
+                            && /^[0-9a-f]{32}$/i.test(folder.ItemId) && typeof folder.Name === 'string')
+                            .map(folder => ({ ...folder, ItemId: folder.ItemId.toLowerCase() })) : null;
                         display(value);
                         message('');
                     } catch {
@@ -316,6 +367,18 @@
                     message('Could not connect. Check the saved host, security, username and password.', true);
                 }
             }));
+            field('storageCheck').addEventListener('click', () => run(async () => {
+                const result = field('storageStatus');
+                result.textContent = 'Checking saved mapping…';
+                try {
+                    await request('GET', '/UploadStorage');
+                    result.textContent = 'Books library matches the backend and the writer is available.';
+                } catch (error) {
+                    result.textContent = error?.status === 409
+                        ? 'The saved library does not match the backend mapping.'
+                        : 'Could not verify the saved storage mapping.';
+                }
+            }));
             form.addEventListener('input', changed);
             form.addEventListener('submit', event => {
                 event.preventDefault();
@@ -330,9 +393,22 @@
                     return;
                 }
 
+                const backendUrl = field('uploadUrl').value.trim();
+                const bridgeToken = field('uploadToken').value || null;
+                const selectedLibrary = field('booksLibrary').value;
+                const libraryId = selectedLibrary
+                    ? selectedLibrary.replace(/^(........)(....)(....)(....)(............)$/, '$1-$2-$3-$4-$5') : null;
+                if (backendUrl && !field('uploadUrl').checkValidity() || bridgeToken && !backendUrl) {
+                    message('Enter a valid upload backend URL before saving an upload key.', true);
+                    field('uploadUrl').focus();
+                    return;
+                }
                 const payload = {
                     settings: {
                         revision: settings.revision,
+                        defaultDeliveryFormat: field('defaultFormat').value,
+                        booksUpload: settings.booksUpload || backendUrl || bridgeToken || libraryId
+                            ? { backendUrl: backendUrl || null, bridgeToken, libraryId } : null,
                         mode: smtp ? 1 : 0,
                         smtp: {
                             host,

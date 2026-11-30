@@ -1,11 +1,11 @@
 {
   "name": "Books to Kindle",
   "guid": "5b1ea50d-4836-478b-95d4-1e60d4016b0a",
-  "version": "2.1.0.0",
+  "version": "2.3.0.0",
   "targetAbi": "12.4.0.0",
   "framework": "net10.0",
-  "overview": "Send books from Jellyfin Web to your Kindle",
-  "description": "Select a device from a Book page and send through your SMTP account or a compatible remote delivery service.",
+  "overview": "Upload, manage and send Books from Jellyfin Web",
+  "description": "Review uploads, manage your Books library and send EPUB or PDF books to Kindle.",
   "category": "General",
   "owner": "adambkovacs",
   "artifacts": [
@@ -13,5 +13,5 @@
     "MailKit.dll",
     "MimeKit.Core.dll"
   ],
-  "changelog": "Fill missing EPUB titles, author credits and descriptions from Google Books. Optionally search by title and author across editions."
+  "changelog": "Add reviewed uploads and Trash and Restore with an optional self-hosted Books backend."
 }

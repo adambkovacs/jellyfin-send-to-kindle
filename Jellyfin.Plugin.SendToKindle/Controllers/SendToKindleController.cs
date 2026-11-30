@@ -1,3 +1,4 @@
+using Jellyfin.Plugin.SendToKindle.Settings;
 using System.Text.Json.Serialization;
 using Jellyfin.Data;
 using Jellyfin.Database.Implementations.Entities;
@@ -22,17 +23,20 @@ public sealed class SendToKindleController : ControllerBase
     private readonly IUserManager _userManager;
     private readonly IDeliveryClient _deliveryClient;
     private readonly IWebIntegrationStatus _webIntegrationStatus;
+    private readonly IKindleSettingsStore? _settings;
 
     public SendToKindleController(
         ILibraryManager libraryManager,
         IUserManager userManager,
         IDeliveryClient deliveryClient,
-        IWebIntegrationStatus webIntegrationStatus)
+        IWebIntegrationStatus webIntegrationStatus,
+        IKindleSettingsStore? settings = null)
     {
         _libraryManager = libraryManager;
         _userManager = userManager;
         _deliveryClient = deliveryClient;
         _webIntegrationStatus = webIntegrationStatus;
+        _settings = settings;
     }
 
     [HttpGet("Books/{bookId}/Options")]
@@ -55,7 +59,17 @@ public sealed class SendToKindleController : ControllerBase
 
         try
         {
-            return Ok(await _deliveryClient.GetOptionsAsync(user.Id, itemId, cancellationToken).ConfigureAwait(false));
+            var options = await _deliveryClient.GetOptionsAsync(user.Id, itemId, cancellationToken).ConfigureAwait(false);
+            string? preferred;
+            try { preferred = _settings?.Read().DefaultDeliveryFormat; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                preferred = null;
+            }
+
+            if (preferred is not null && options.Formats.Contains(preferred, StringComparer.Ordinal))
+                options = options with { Formats = options.Formats.OrderBy(format => format != preferred).ToArray() };
+            return Ok(options);
         }
         catch (DeliveryException exception)
         {

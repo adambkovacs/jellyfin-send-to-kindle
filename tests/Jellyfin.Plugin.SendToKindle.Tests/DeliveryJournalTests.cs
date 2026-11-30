@@ -54,6 +54,51 @@ public sealed class DeliveryJournalTests : IDisposable
         Assert.Equal(queued, Assert.Single(recovered.GetQueued()).Request);
     }
 
+    [Fact]
+    public void TrashAndNewStandaloneDeliveryExcludeEachOther()
+    {
+        using DeliveryJournal journal = new(_directory);
+        DeliveryRequest request = NewRequest();
+        var move = new BookTrashRequest(request.UserId, request.BookId, Guid.NewGuid(), "https://books.example.invalid/");
+        using (IDisposable lease = Assert.IsAssignableFrom<IDisposable>(journal.TryAcquire(move)))
+        {
+            Assert.Null(journal.TryAcquire(move));
+            var busy = Assert.Throws<DeliveryException>(() =>
+                journal.Reserve(request, DeliveryMode.Smtp, () => throw new InvalidOperationException("validated during move")));
+            Assert.Equal(409, busy.StatusCode);
+            Assert.Empty(journal.GetQueued());
+        }
+
+        Assert.Throws<DeliveryException>(() => journal.Reserve(request, DeliveryMode.Smtp));
+        journal.Complete(move);
+        var (entry, _) = journal.Reserve(request, DeliveryMode.Smtp);
+        Assert.Null(journal.TryAcquire(move));
+        journal.SetStatus(entry, DeliveryStatus.Submitting);
+        Assert.Null(journal.TryAcquire(move));
+        journal.SetStatus(entry, DeliveryStatus.SmtpAccepted);
+
+        using IDisposable terminalLease = Assert.IsAssignableFrom<IDisposable>(journal.TryAcquire(move));
+        Assert.True(journal.Reserve(request, DeliveryMode.Smtp).Replay);
+    }
+
+    [Fact]
+    public void UnresolvedMoveSurvivesRestartAndCannotBeClearedByAnotherBackend()
+    {
+        DeliveryRequest request = NewRequest();
+        var move = new BookTrashRequest(request.UserId, request.BookId, Guid.NewGuid(), "https://books.example.invalid/");
+        using (DeliveryJournal journal = new(_directory))
+        {
+            using IDisposable dispatched = Assert.IsAssignableFrom<IDisposable>(journal.TryAcquire(move));
+        }
+
+        using DeliveryJournal recovered = new(_directory);
+        Assert.Null(recovered.TryAcquire(move with { Key = Guid.NewGuid() }));
+        recovered.Complete(move with { Backend = "https://other.example.invalid/" });
+        Assert.Throws<DeliveryException>(() => recovered.Reserve(request, DeliveryMode.Smtp));
+        recovered.Complete(move);
+        Assert.False(recovered.Reserve(request, DeliveryMode.Smtp).Replay);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))

@@ -28,13 +28,15 @@ internal sealed record DeliveryEntry(
     });
 }
 
-internal sealed class DeliveryJournal(string directory) : IDisposable
+internal sealed class DeliveryJournal(string directory) : IDisposable, IBookTrashFence
 {
     private const int QueueCapacity = 50;
     private const UnixFileMode FileModeOwner = UnixFileMode.UserRead | UnixFileMode.UserWrite;
     private readonly object _gate = new();
     private readonly Dictionary<(Guid UserId, Guid Key), DeliveryEntry> _requests = [];
     private readonly Dictionary<(Guid UserId, Guid JobId), (Guid UserId, Guid Key)> _jobs = [];
+    private readonly HashSet<Guid> _booksMovingToTrash = [];
+    private readonly Dictionary<Guid, BookTrashRequest> _pendingTrash = [];
     private FileStream? _lease;
 
     public DeliveryEntry? FindByKey(Guid userId, Guid key)
@@ -55,7 +57,7 @@ internal sealed class DeliveryJournal(string directory) : IDisposable
         }
     }
 
-    public (DeliveryEntry Entry, bool Replay) Reserve(DeliveryRequest request, DeliveryMode mode)
+    public (DeliveryEntry Entry, bool Replay) Reserve(DeliveryRequest request, DeliveryMode mode, Action? validate = null)
     {
         lock (_gate)
         {
@@ -70,14 +72,82 @@ internal sealed class DeliveryJournal(string directory) : IDisposable
                 return (existing, true);
             }
 
+            if (mode == DeliveryMode.Smtp && _pendingTrash.ContainsKey(request.BookId))
+            {
+                throw new DeliveryException(409, "unavailable");
+            }
+
             if (mode == DeliveryMode.Smtp && _requests.Values.Count(IsPending) >= QueueCapacity)
             {
                 throw new DeliveryException(503, "unavailable");
             }
 
+            validate?.Invoke();
             var entry = new DeliveryEntry(request, mode, Guid.NewGuid(), DateTimeOffset.UtcNow, DeliveryStatus.Queued);
             Persist(entry);
             return (entry, false);
+        }
+    }
+
+    public IDisposable? TryAcquire(BookTrashRequest request)
+    {
+        lock (_gate)
+        {
+            EnsureLoaded();
+            var pinned = _pendingTrash.GetValueOrDefault(request.Book);
+            if ((pinned is not null && pinned != request) || _booksMovingToTrash.Contains(request.Book)
+                || _requests.Values.Any(entry => entry.Request.BookId == request.Book && IsPending(entry)))
+            {
+                return null;
+            }
+
+            if (pinned is null)
+            {
+                WriteEntry(TrashPath(request.Book), request);
+                _pendingTrash.Add(request.Book, request);
+            }
+
+            _booksMovingToTrash.Add(request.Book);
+            return new TrashLease(this, request.Book);
+        }
+    }
+
+    public void Complete(BookTrashRequest request)
+    {
+        lock (_gate)
+        {
+            EnsureLoaded();
+            if (_pendingTrash.GetValueOrDefault(request.Book) == request)
+            {
+                File.Delete(TrashPath(request.Book));
+                _pendingTrash.Remove(request.Book);
+            }
+        }
+    }
+
+    public BookTrashRequest? FindInactive(Guid bookId)
+    {
+        lock (_gate)
+        {
+            EnsureLoaded();
+            return _booksMovingToTrash.Contains(bookId) ? null : _pendingTrash.GetValueOrDefault(bookId);
+        }
+    }
+
+    private sealed class TrashLease(DeliveryJournal journal, Guid bookId) : IDisposable
+    {
+        private DeliveryJournal? _journal = journal;
+
+        public void Dispose()
+        {
+            var owner = Interlocked.Exchange(ref _journal, null);
+            if (owner is not null)
+            {
+                lock (owner._gate)
+                {
+                    owner._booksMovingToTrash.Remove(bookId);
+                }
+            }
         }
     }
 
@@ -177,6 +247,19 @@ internal sealed class DeliveryJournal(string directory) : IDisposable
     {
         _requests.Clear();
         _jobs.Clear();
+        _pendingTrash.Clear();
+        foreach (string path in Directory.EnumerateFiles(directory, "*.trash"))
+        {
+            using FileStream source = File.OpenRead(path);
+            var move = JsonSerializer.Deserialize<BookTrashRequest>(source);
+            if (move is null || move.Book == Guid.Empty || move.Key == Guid.Empty || move.Actor == Guid.Empty
+                || !string.Equals(path, TrashPath(move.Book), StringComparison.Ordinal)
+                || string.IsNullOrEmpty(move.Backend) || !_pendingTrash.TryAdd(move.Book, move))
+            {
+                throw new InvalidDataException("Invalid Books Trash journal entry.");
+            }
+        }
+
         foreach (string path in Directory.EnumerateFiles(directory, "*.json"))
         {
             using FileStream source = File.OpenRead(path);
@@ -206,6 +289,14 @@ internal sealed class DeliveryJournal(string directory) : IDisposable
     private void Persist(DeliveryEntry entry)
     {
         string path = Path.Combine(directory, FileName(entry.Request));
+        WriteEntry(path, entry);
+        Remember(entry);
+    }
+
+    private string TrashPath(Guid bookId) => Path.Combine(directory, $"{bookId:N}.trash");
+
+    private void WriteEntry<T>(string path, T entry)
+    {
         string temporaryPath = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
@@ -216,7 +307,6 @@ internal sealed class DeliveryJournal(string directory) : IDisposable
             }
 
             File.Move(temporaryPath, path, overwrite: true);
-            Remember(entry);
         }
         catch
         {

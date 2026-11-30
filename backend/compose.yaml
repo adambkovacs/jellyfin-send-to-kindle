@@ -1,0 +1,43 @@
+services:
+  backend:
+    build: .
+    init: true
+    restart: unless-stopped
+    user: "${BOOKS_UID:-10001}:${BOOKS_GID:-10001}"
+    env_file: .env
+    environment:
+      BOOKS_STORAGE: /shelf
+      BOOKS_STATE: /state
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:mode=1777,size=1g
+    volumes:
+      - type: bind
+        source: ${BOOKS_STORAGE_DIR:?Set BOOKS_STORAGE_DIR}
+        target: /shelf
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${BOOKS_STATE_DIR:?Set BOOKS_STATE_DIR}
+        target: /state
+        bind:
+          create_host_path: false
+
+  https:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      BOOKS_BACKEND_HOST: ${BOOKS_BACKEND_HOST:?Set BOOKS_BACKEND_HOST}
+    depends_on: [backend]
+    ports:
+      - "${BOOKS_BIND_ADDRESS:-127.0.0.1}:${BOOKS_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: ${BOOKS_TLS_DIR:?Set BOOKS_TLS_DIR}
+        target: /tls
+        read_only: true
+        bind:
+          create_host_path: false

@@ -41,9 +41,30 @@ public sealed class RecipientSettings
         AllowedUserIds ?? (JellyfinUserId is Guid legacyUserId ? [legacyUserId] : []);
 }
 
+public sealed record BooksUploadSettings
+{
+    public Guid? LibraryId { get; init; }
+    public string? BackendUrl { get; init; }
+    public string? BridgeToken { get; init; }
+
+    internal static Uri? NormalizeBackend(string? value) =>
+        value is { Length: > 0 and <= 2048 }
+        && Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps && uri.Host.Length > 0
+        && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0
+            ? new Uri(uri.AbsoluteUri.TrimEnd('/') + "/")
+            : null;
+
+    internal static bool ValidToken(string? value) =>
+        value is { Length: > 0 and <= 512 }
+        && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '.' or '_' or '~' or '+' or '/' or '=');
+}
+
 public sealed class KindleSettings
 {
     public Guid Revision { get; init; }
+    public BooksUploadSettings? BooksUpload { get; init; }
+    public string? DefaultDeliveryFormat { get; init; }
     public DeliveryMode Mode { get; init; }
     public SmtpSettings Smtp { get; init; } = new();
     public IReadOnlyList<RecipientSettings> Recipients { get; init; } = [];

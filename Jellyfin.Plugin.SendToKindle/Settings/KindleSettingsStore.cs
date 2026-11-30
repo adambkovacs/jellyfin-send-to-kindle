@@ -76,6 +76,8 @@ public sealed class KindleSettingsStore : IKindleSettingsStore
             var updated = new KindleSettings
             {
                 Revision = Guid.NewGuid(),
+                BooksUpload = UpdateUpload(requested.BooksUpload, saved.BooksUpload),
+                DefaultDeliveryFormat = requested.DefaultDeliveryFormat ?? saved.DefaultDeliveryFormat,
                 Mode = requested.Mode,
                 Smtp = new SmtpSettings
                 {
@@ -96,6 +98,20 @@ public sealed class KindleSettingsStore : IKindleSettingsStore
             WriteSaved(updated);
             return null;
         }
+    }
+
+    private static BooksUploadSettings? UpdateUpload(BooksUploadSettings? requested, BooksUploadSettings? saved)
+    {
+        if (requested is null) return saved;
+        var next = BooksUploadSettings.NormalizeBackend(requested.BackendUrl);
+        var previous = BooksUploadSettings.NormalizeBackend(saved?.BackendUrl);
+        return requested with
+        {
+            BackendUrl = next?.AbsoluteUri,
+            BridgeToken = next is null ? null
+                : requested.BridgeToken ?? (string.Equals(next.AbsoluteUri, previous?.AbsoluteUri, StringComparison.Ordinal)
+                    ? saved?.BridgeToken : null),
+        };
     }
 
     private static bool SameSmtpIdentity(SmtpSettings proposed, SmtpSettings saved)
@@ -131,6 +147,8 @@ public sealed class KindleSettingsStore : IKindleSettingsStore
         return new KindleSettings
         {
             Revision = settings.Revision,
+            BooksUpload = settings.BooksUpload,
+            DefaultDeliveryFormat = settings.DefaultDeliveryFormat,
             Mode = settings.Mode,
             Smtp = new SmtpSettings
             {
@@ -225,6 +243,10 @@ public sealed class KindleSettingsStore : IKindleSettingsStore
             || smtp.MaxAttachmentBytes is < (1024 * 1024) or > (50 * 1024 * 1024)
             || !IsOptionalValue(smtp.Username, 254) || !IsOptionalValue(smtp.Password, 1024)
             || !IsOptionalValue(settings.GoogleBooksApiKey, 256)
+            || settings.DefaultDeliveryFormat is not (null or "original" or "epub" or "reflow-pdf" or "ocr-pdf")
+            || settings.BooksUpload is { } upload && (upload.LibraryId == Guid.Empty
+                || upload.BackendUrl is not null && BooksUploadSettings.NormalizeBackend(upload.BackendUrl) is null
+                || upload.BridgeToken is not null && (upload.BackendUrl is null || !BooksUploadSettings.ValidToken(upload.BridgeToken)))
             || settings.Recipients is null || settings.Recipients.Count > 100)
         {
             return false;

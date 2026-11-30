@@ -7,9 +7,9 @@
 </picture>
 </a>
 
-Send EPUB and PDF books from Jellyfin Web to your Kindle through your own mail provider. Choose a device by name and fill in missing EPUB credits before the book leaves Jellyfin.
+Send EPUB and PDF books from Jellyfin Web through your own mail provider. An optional self-hosted backend adds **Books → Upload books** and **Trash**. Review detected metadata, correct it if needed, and open the Book once Jellyfin indexes it.
 
-[Install on Jellyfin 12.4](#install) · [Download v2.1.0.0](https://github.com/adambkovacs/jellyfin-send-to-kindle/releases/tag/v2.1.0.0) · [Set Kindle access](#kindle-access) · [Project site](https://adambkovacs.github.io/jellyfin-send-to-kindle/) · [Delivery API](docs/delivery-v1.md)
+[Install on Jellyfin 12.4](#install) · [Releases](https://github.com/adambkovacs/jellyfin-send-to-kindle/releases) · [Set Kindle access](#kindle-access) · [Project site](https://adambkovacs.github.io/jellyfin-send-to-kindle/) · [Delivery API](docs/delivery-v1.md)
 
 ## Fill in missing EPUB credits before sending
 
@@ -35,14 +35,14 @@ TypeSafe Jev identified the book in a PDF from its title and author. A direct ca
 
 ## Install
 
-Use Jellyfin Server 12.4.0 with Jellyfin Web. In **Dashboard → Plugins → Repositories**, add both catalog URLs.
+Version 2.3.0.0 targets Jellyfin Server 12.4.0 with Jellyfin Web. In **Dashboard → Plugins → Repositories**, add both catalog URLs.
 
 ```text
 https://www.iamparadox.dev/jellyfin/plugins/manifest.json
 https://adambkovacs.github.io/jellyfin-send-to-kindle/manifest.json
 ```
 
-1. Install **File Transformation 3.0.3.0** and **Books to Kindle 2.1.0.0**. Restart Jellyfin. [File Transformation release](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation/releases/tag/3.0.3.0)
+1. Install **File Transformation 3.0.3.0** and **Books to Kindle 2.3.0.0**. Restart Jellyfin. [File Transformation release](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation/releases/tag/3.0.3.0)
 2. Open **Dashboard → Plugins → My Plugins → Books to Kindle**. Choose **SMTP mail server**, enter your provider's SMTP settings, and add a label and Send-to-Kindle address for each device. Save the settings and select **Test saved connection**.
 3. Add your sender to Amazon's **Approved Personal Document Email List** for each Kindle. [Amazon sender approval](https://digprjsurvey.amazon.com/csad/help/node/GX9XLEVV8G4DB28H)
 4. Sign in to Jellyfin Web with an account that can download the book and send to the Kindle. Open the book, select **Send to Kindle**, choose a device, and select **Send**.
@@ -63,6 +63,16 @@ Enter SMTP settings and devices in the new dashboard. If you use an external del
 For a manual install, download the Books to Kindle ZIP and the File Transformation ZIP for Jellyfin 12.4. Stop Jellyfin, extract each ZIP into a separate versioned folder in the plugins directory, then start Jellyfin.
 
 To roll back, uninstall version 2 and restart. Restore the previous version and its settings if needed. [Jellyfin plugin guide](https://jellyfin.org/docs/general/server/plugins/)
+
+## Upload and manage books
+
+Set up the [Books backend](backend/README.md) on a private HTTPS endpoint. Mount the same Books storage read-only in Jellyfin and read-write in the backend. Initialize a new Books library with one book and run a Jellyfin library scan before enabling uploads.
+
+In the plugin settings, select the **Books library**, enter the backend URL and upload key, and save. Select **Check saved storage mapping** to confirm that Jellyfin and the backend agree on the selected library and that the writer is ready. Give each account the upload and management permissions it needs in the backend. Keep the HTTPS origin and allowed client networks in the Jellyfin server settings described in the backend guide.
+
+In Jellyfin Web, open the Books library and select **Upload books**. Choose an EPUB or PDF, check the preview and detected title and author, then correct or confirm the result if prompted. Exact duplicates reuse the existing copy. For potential duplicates, review the match before selecting **Keep both**. After indexing, use **Open book** to view the result.
+
+Use **Trash** in the Books library to review and restore books. Use the built-in SMTP delivery mode with the reference backend. If you operate an external delivery worker, use a management backend that coordinates its Trash operations with that worker's source leases.
 
 ## Kindle access
 

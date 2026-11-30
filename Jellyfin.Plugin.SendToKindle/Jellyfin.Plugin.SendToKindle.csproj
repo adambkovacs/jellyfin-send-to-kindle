@@ -26,5 +26,8 @@
     <EmbeddedResource Include="Configuration/configPage.html" />
     <None Remove="Web/client.js" />
     <EmbeddedResource Include="Web/client.js" />
+    <EmbeddedResource Include="Web/library.js" />
+    <EmbeddedResource Include="Web/artwork.js" />
+    <EmbeddedResource Include="Web/authors.js" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "jsdom": "^31.0.1"
+  },
+  "private": true,
+  "scripts": {
+    "test": "node --test *.test.cjs"
+  }
+}
