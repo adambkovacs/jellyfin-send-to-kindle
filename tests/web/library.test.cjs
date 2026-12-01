@@ -1,5 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
@@ -433,4 +434,75 @@ test('an expired stage lets the same file start with a fresh key', async t => {
     input.dispatchEvent(new w.Event('change'));
     await until(() => keys.length === 2);
     assert.notEqual(keys[0], keys[1]);
+});
+
+test('a delayed expiry leaves the replacement upload card active', async t => {
+    const previous = {
+        digest: '0'.repeat(64),
+        key: randomUUID(),
+        name: 'fixture.epub',
+        startedAt: 1,
+        receipt: {
+            uploadId: randomUUID(),
+            status: 'needs_review',
+            publication: { title: 'Expired upload', authors: [], kind: 'book' }
+        }
+    };
+    const replacement = {
+        ...previous,
+        key: randomUUID(),
+        startedAt: 2,
+        receipt: {
+            ...previous.receipt,
+            uploadId: randomUUID(),
+            publication: { ...previous.receipt.publication, title: 'Replacement upload' }
+        }
+    };
+    const prefix = 'booksUpload:booksManagement:' + encodeURIComponent('https://fixture.invalid/BooksManagement')
+        + ':' + 'b'.repeat(32) + ':';
+    const previousKey = prefix + previous.digest + ':' + previous.key;
+    const replacementKey = prefix + replacement.digest + ':' + replacement.key;
+    let oldStatusRequested = false;
+    let resolveExpiry;
+    const expiry = new Promise(resolve => { resolveExpiry = resolve; });
+    const { w, storage } = fixture(t, {
+        route: booksRoute, page: booksPage, allowUploads: true,
+        storage: { [previousKey]: JSON.stringify(previous) },
+        upload: async (url, options) => {
+            if (url.endsWith('/cover')) return { ok: false, status: 404, json: async () => ({}) };
+            assert.equal(options.method, 'GET');
+            if (url.endsWith('/' + previous.receipt.uploadId)) {
+                oldStatusRequested = true;
+                return expiry;
+            }
+            assert.ok(url.endsWith('/' + replacement.receipt.uploadId));
+            return { ok: true, json: async () => ({
+                ...replacement.receipt, status: 'imported', indexing: 'complete', existingItemId: bookId
+            }) };
+        }
+    });
+    Object.defineProperty(w.crypto, 'subtle', { value: { digest: async () => new Uint8Array(32).buffer } });
+    await until(() => w.document.querySelector('#uploadBooksButton'));
+    w.document.querySelector('#uploadBooksButton').click();
+    click(w, 'Check status');
+    await until(() => oldStatusRequested);
+
+    // Simulate the shared storage update from another tab, then reselect the same file.
+    w.localStorage.removeItem(previousKey);
+    w.localStorage.setItem(replacementKey, JSON.stringify(replacement));
+    const input = w.document.querySelector('dialog input[type=file]');
+    const file = new w.File(['fixture'], previous.name);
+    file.arrayBuffer = async () => new Uint8Array([1]).buffer;
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new w.Event('change'));
+    await until(() => w.document.querySelector('dialog h3')?.textContent === 'Replacement upload');
+
+    resolveExpiry({ ok: false, status: 410, json: async () => ({ error: 'expired' }) });
+    await until(() => storage()[prefix + 'expired:' + previous.key]);
+    assert.equal(w.document.querySelector('dialog h3')?.textContent, 'Replacement upload');
+    assert.equal(w.document.querySelector('dialog section').hasAttribute('inert'), false);
+    assert.doesNotMatch(w.document.querySelector('dialog').textContent, /Choose the file again/);
+    assert.deepEqual(JSON.parse(storage()[replacementKey]), replacement);
+    click(w, 'Check status');
+    await until(() => w.document.querySelector('dialog a')?.getAttribute('href') === '#/details?id=' + bookId);
 });

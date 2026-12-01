@@ -1,7 +1,7 @@
 {
   "name": "Books to Kindle",
   "guid": "5b1ea50d-4836-478b-95d4-1e60d4016b0a",
-  "version": "2.3.0.0",
+  "version": "2.3.0.1",
   "targetAbi": "12.4.0.0",
   "framework": "net10.0",
   "overview": "Upload, manage and send Books from Jellyfin Web",
@@ -13,5 +13,5 @@
     "MailKit.dll",
     "MimeKit.Core.dll"
   ],
-  "changelog": "Add reviewed uploads and Trash and Restore with an optional self-hosted Books backend."
+  "changelog": "Keep a replacement upload card active when an older upload expires in another tab."
 }

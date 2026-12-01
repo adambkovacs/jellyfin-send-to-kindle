@@ -42,7 +42,7 @@ https://www.iamparadox.dev/jellyfin/plugins/manifest.json
 https://adambkovacs.github.io/jellyfin-send-to-kindle/manifest.json
 ```
 
-1. Install **File Transformation 3.0.3.0** and **Books to Kindle 2.3.0.0**. Restart Jellyfin. [File Transformation release](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation/releases/tag/3.0.3.0)
+1. Install **File Transformation 3.0.3.0** and **Books to Kindle 2.3.0.1**. Restart Jellyfin. [File Transformation release](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation/releases/tag/3.0.3.0)
 2. Open **Dashboard → Plugins → My Plugins → Books to Kindle**. Choose **SMTP mail server**, enter your provider's SMTP settings, and add a label and Send-to-Kindle address for each device. Save the settings and select **Test saved connection**.
 3. Add your sender to Amazon's **Approved Personal Document Email List** for each Kindle. [Amazon sender approval](https://digprjsurvey.amazon.com/csad/help/node/GX9XLEVV8G4DB28H)
 4. Sign in to Jellyfin Web with an account that can download the book and send to the Kindle. Open the book, select **Send to Kindle**, choose a device, and select **Send**.

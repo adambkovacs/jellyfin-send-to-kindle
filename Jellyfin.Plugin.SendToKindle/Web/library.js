@@ -378,7 +378,10 @@
         }
 
         function render(record) {
-            const card = cards.get(record.digest) || el('section', undefined, 'bm-row');
+            const previous = cards.get(record.digest);
+            const card = previous?.dataset.uploadKey === record.key ? previous : el('section', undefined, 'bm-row');
+            card.dataset.uploadKey = record.key;
+            if (previous && previous !== card) previous.replaceWith(card);
             const receipt = record.receipt;
             const info = receipt?.publication || {};
             const authors = Array.isArray(info.authors) ? info.authors : [];
@@ -479,7 +482,7 @@
                 const commit = receipt.status === 'needs_review' && body === undefined ? record.commit : undefined;
                 const updated = { ...record, receipt, commit, needsDuplicateCheck: false };
                 save(updated);
-                render(updated);
+                if (cards.get(record.digest) === card) render(updated);
             } catch (error) {
                 if (!live()) return;
                 if (error.status === 410) {
@@ -487,7 +490,11 @@
                         localStorage.setItem(storagePrefix + 'expired:' + record.key, '1');
                         localStorage.removeItem(storagePrefix + record.digest + ':' + record.key);
                     }
-                    catch { feedback.textContent = 'Could not clear the expired upload.'; return; }
+                    catch {
+                        if (cards.get(record.digest) === card) feedback.textContent = 'Could not clear the expired upload.';
+                        return;
+                    }
+                    if (cards.get(record.digest) !== card) return;
                     cards.delete(record.digest);
                     card?.remove();
                     feedback.textContent = 'This upload expired. Choose the file again to start a new upload.';
@@ -501,9 +508,10 @@
                     }
                     try { save(record); }
                     catch { message.textContent = 'Could not retain the upload retry information.'; return; }
-                    render(record);
+                    if (cards.get(record.digest) === card) render(record);
                 }
-                (card?.querySelector('[role=status]') || message).textContent = uploadMessage(error);
+                if (cards.get(record.digest) === card)
+                    (card?.querySelector('[role=status]') || message).textContent = uploadMessage(error);
             } finally {
                 card?.removeAttribute('inert');
             }
