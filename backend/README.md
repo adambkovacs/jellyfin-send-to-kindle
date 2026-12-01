@@ -1,10 +1,16 @@
 # Self-hosted Books backend
 
-Run this optional service to add **Upload Books** and **Trash** to Books to Kindle. It stages one file at a time, imports reviewed books into one Jellyfin Books library, and keeps recoverable Trash receipts. Pair it with the plugin's built-in SMTP delivery. An independent delivery worker needs its own coordination with the service that moves its source files.
+Run this optional service to add **Upload books** and **Trash** to one Jellyfin Books library. The service stages one file at a time and keeps receipts for recoverable Trash.
+
+Pair it with the plugin's built-in SMTP delivery. A separate delivery worker needs coordination with the service that moves its source files.
 
 ## 1. Prepare a Books library
 
-Use Docker Compose on a Linux host with a filesystem that supports atomic exclusive rename. Create a dedicated storage directory containing `Books/`, `stage/`, and `trash/`. Put all three on one mount. Create a separate private state directory on local storage. The backend UID and GID need read and write access to these directories. Give Jellyfin read access to `Books/` and restrict `stage/`, `trash/` and the state directory to the backend account. [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/)
+Use Docker Compose on Linux with a filesystem that supports atomic exclusive rename.
+
+- Put `Books/`, `stage/`, and `trash/` on the same mount.
+- Create a separate private state directory on local storage.
+- Give the backend account read and write access to all four directories. Give Jellyfin read access only to `Books/`. Restrict `stage/`, `trash/`, and the state directory to the backend account. [Docker bind mounts](https://docs.docker.com/engine/storage/bind-mounts/)
 
 Mount only `Books/` into Jellyfin, read-only. With a Compose-based Jellyfin install, add a bind mount to the Jellyfin service.
 
@@ -13,7 +19,16 @@ volumes:
   - /your/books-storage/Books:/media/books:ro
 ```
 
-In Jellyfin, create a Books library whose sole location is `/media/books` or your equivalent path. Turn off metadata and artwork writes to media folders. In the Books library's management dialog under **Metadata readers**, put **Open Packaging Format** ahead of **EPUB Metadata** so reviewed metadata in `metadata.opf` takes precedence. If your Jellyfin UI does not expose the reader order, use its native library options API to read `GET /Library/VirtualFolders`, then send `POST /Library/VirtualFolders/LibraryOptions` with the selected library's `Id` and complete `LibraryOptions` object, updating only `LocalMetadataReaderOrder`. Review any existing sidecars before changing the reader order. [Jellyfin Books](https://jellyfin.org/docs/general/server/media/books/) · [Jellyfin library options](https://github.com/jellyfin/jellyfin/blob/v12.4/MediaBrowser.Model/Configuration/LibraryOptions.cs) · [Library options update](https://github.com/jellyfin/jellyfin/blob/v12.4/Jellyfin.Api/Controllers/LibraryStructureController.cs)
+1. Create a Books library with `/media/books` as its sole location, or use your equivalent mount path.
+2. Turn off metadata and artwork writes to media folders.
+3. Review existing sidecars. Under **Metadata readers**, move **Open Packaging Format** ahead of **EPUB Metadata** so reviewed `metadata.opf` fields take precedence.
+
+<details>
+<summary>Set the reader order through the Jellyfin API</summary>
+
+If your interface does not expose the order, read `GET /Library/VirtualFolders`. Send `POST /Library/VirtualFolders/LibraryOptions` with the selected library's `Id` and complete `LibraryOptions` object. Update only `LocalMetadataReaderOrder`. [Jellyfin Books](https://jellyfin.org/docs/general/server/media/books/) · [Jellyfin library options](https://github.com/jellyfin/jellyfin/blob/v12.4/MediaBrowser.Model/Configuration/LibraryOptions.cs) · [Library options update](https://github.com/jellyfin/jellyfin/blob/v12.4/Jellyfin.Api/Controllers/LibraryStructureController.cs)
+
+</details>
 
 For a fresh, empty library, place a DRM-free EPUB or PDF in `Books/` during setup and run Jellyfin's native library scan once. Wait until that seed appears as a Book. The backend can then discover new imports with a Books-only refresh. Keep the backend as the sole writer after setup.
 
@@ -52,11 +67,18 @@ For upload-only access, provision the management key for the storage check and l
 
 ## 4. Verify with a test book
 
-Sign in as a granted user and upload a DRM-free test EPUB or PDF from the Books library. Confirm that the receipt leaves indexing pending or complete as appropriate and opens the correct Book once Jellyfin indexes it. For a management check, preview, move to Trash, then restore that test Book. The original appears at its original placement after Jellyfin finishes indexing. Use a second Jellyfin account without grants to verify the actions are unavailable.
+1. Sign in as a granted user and upload a DRM-free test EPUB or PDF. Wait for indexing and open the Book from the receipt.
+2. For a management check, preview, move to Trash, then restore the test Book. Verify that it returns to its original location after indexing.
+3. Sign in with an account without grants and verify that Upload and Trash are unavailable.
 
 The writer places each new upload in its own book directory. Trash can move that directory and its recognized sidecars together. It also supports a loose ebook in the Books root. It refuses nested directories that mix multiple ebooks or unrelated files. The storage check inspects the configured management service. Use the same backend URL for upload and management in this setup.
 
-The service accepts one file up to 100 MiB. It stores PDF and EPUB originals as supplied and converts supported DRM-free imports to EPUB. Incomplete stages expire after 24 hours. The backend keeps receipts and Trash. Pause backend writes and back up `Books/`, `stage/`, `trash/` and the private state directory together. A storage operation can finish while Jellyfin indexing is still pending. Check backend logs for retries and confirm the selected library's path, seed scan and metadata reader order if indexing stays pending.
+## Limits, backups, and recovery
+
+- The service accepts one file up to 100 MiB. It keeps PDF and EPUB originals as supplied and converts supported DRM-free imports to EPUB.
+- Incomplete stages expire after 24 hours. The backend keeps receipts and Trash.
+- Pause backend writes before backing up `Books/`, `stage/`, `trash/`, and the private state directory together.
+- A storage operation can finish before indexing. If indexing stays pending, check backend logs, the library path, the seed scan, and the metadata reader order.
 
 If the server loses a response during Trash, the plugin settles the original operation with the backend before it can send or move that Book again. Leave the backend URL and its state in place until interrupted operations settle.
 

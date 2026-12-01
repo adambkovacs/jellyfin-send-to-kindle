@@ -1,132 +1,101 @@
 # Books to Kindle for Jellyfin
 
-<a href="docs/assets/reading-jacket-v2-still.svg" title="Open the still illustration">
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/reading-jacket-v2-still.svg">
-  <img src="docs/assets/reading-jacket-v3.svg" alt="A vermilion book and an e-reader share the same engraving">
-</picture>
-</a>
+Send EPUB and PDF books from **Jellyfin Web** to your Kindle through your own mail provider. Choose who can send to each device. An optional self-hosted backend adds reviewed uploads, duplicate checks, Trash, and Restore.
 
-Send EPUB and PDF books from Jellyfin Web through your own mail provider. An optional self-hosted backend adds **Books → Upload books** and **Trash**. Review detected metadata, correct it if needed, and open the Book once Jellyfin indexes it.
-
-[Install on Jellyfin 12.4](#install) · [Releases](https://github.com/adambkovacs/jellyfin-send-to-kindle/releases) · [Set Kindle access](#kindle-access) · [Project site](https://adambkovacs.github.io/jellyfin-send-to-kindle/) · [Delivery API](docs/delivery-v1.md)
-
-## Fill in missing EPUB credits before sending
-
-An EPUB can reach your Kindle with a blank author or description. Books to Kindle can fill those fields on the copy you send. A verified ISBN match can also supply a missing title, publisher or subject.
-
-<a href="docs/assets/edition-proof-v2-still.svg" title="Open the still illustration">
-<picture>
-  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/edition-proof-v2-still.svg">
-  <img src="docs/assets/edition-proof-v2.svg" alt="A library EPUB's ISBN goes to Google Books, and the matching record supplies the outgoing copy's missing author credit">
-</picture>
-</a>
-
-In **SMTP mail server** mode, open **Book metadata**, enable Google Books lookup, and enter your Google Books API key. The plugin sends the ISBN to Google Books and checks the result against the title or author in the EPUB. It keeps existing credits and sends the original if it cannot confirm a single match. Your library file stays intact, and PDFs go through as supplied.
-
-Enable **Also search by title and author** to let Jellyfin send those two fields to Google Books when the ISBN lookup leaves gaps. For example, a matching print record can supply a missing description for the Kindle copy while the EPUB keeps its own identifiers. The additional search is off by default.
-
-<details>
-<summary>What did the Jev book identification trial show?</summary>
-
-TypeSafe Jev identified the book in a PDF from its title and author. A direct catalog check confirmed the match. The PDF also listed ISBNs for the hardcover and EPUB. Those identifiers belong to those editions. Jev was part of this trial. The plugin uses Google Books for EPUB enrichment.
-
-</details>
+[Install](#install) · [Kindle access](#kindle-access) · [Uploads and Trash](#upload-and-manage-books) · [Troubleshooting](#troubleshooting) · [Project site](https://adambkovacs.github.io/jellyfin-send-to-kindle/)
 
 ## Install
 
-Version 2.3.0.0 targets Jellyfin Server 12.4.0 with Jellyfin Web. In **Dashboard → Plugins → Repositories**, add both catalog URLs.
+Use **Jellyfin Server 12.4.0** with Jellyfin Web. Add both catalog URLs under **Dashboard → Plugins → Repositories**.
 
 ```text
 https://www.iamparadox.dev/jellyfin/plugins/manifest.json
 https://adambkovacs.github.io/jellyfin-send-to-kindle/manifest.json
 ```
 
-1. Install **File Transformation 3.0.3.0** and **Books to Kindle 2.3.0.1**. Restart Jellyfin. [File Transformation release](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation/releases/tag/3.0.3.0)
-2. Open **Dashboard → Plugins → My Plugins → Books to Kindle**. Choose **SMTP mail server**, enter your provider's SMTP settings, and add a label and Send-to-Kindle address for each device. Save the settings and select **Test saved connection**.
-3. Add your sender to Amazon's **Approved Personal Document Email List** for each Kindle. [Amazon sender approval](https://digprjsurvey.amazon.com/csad/help/node/GX9XLEVV8G4DB28H)
-4. Sign in to Jellyfin Web with an account that can download the book and send to the Kindle. Open the book, select **Send to Kindle**, choose a device, and select **Send**.
+1. Install [File Transformation 3.0.3.0](https://github.com/IAmParadox27/jellyfin-plugin-file-transformation/releases/tag/3.0.3.0) and [the latest Books to Kindle release](https://github.com/adambkovacs/jellyfin-send-to-kindle/releases/latest). Restart Jellyfin.
+2. Open **Dashboard → Plugins → My Plugins → Books to Kindle**. Choose **SMTP mail server**. Enter your SMTP settings and a label and Send-to-Kindle address for each device. Save and select **Test saved connection**.
+3. Add the sender to Amazon's **Approved Personal Document Email List** for each Kindle. [Amazon's instructions](https://digprjsurvey.amazon.com/csad/help/node/GX9XLEVV8G4DB28H)
 
 <details>
-<summary>View the SMTP settings</summary>
+<summary>SMTP settings and screenshot</summary>
 
-![Books to Kindle dashboard with SMTP settings, recipients and optional metadata](docs/assets/admin-settings.png)
+| Setting | Purelymail | Other providers |
+| --- | --- | --- |
+| Server | `smtp.purelymail.com` | Your provider's outgoing mail server |
+| Connection | 465 with TLS or 587 with STARTTLS | Your provider's port and TLS mode |
+| Credentials | Full mailbox address and SMTP-scoped app password | SMTP username and password or app password |
+| Sender | An address your mailbox can send from | An address your provider and Amazon approve |
+
+**Test saved connection** checks SMTP authentication without sending a book. The dashboard keeps password and API key fields write-only. Protect the Jellyfin data directory and its backups.
+
+[Purelymail server settings](https://support.purelymail.com/support/solutions/articles/159000430778-server-settings-imap-smtp-pop3-and-managesieve-protocols) · [App passwords](https://purelymail.com/docs/twoFactorAuthentication) · [Dashboard screenshot](docs/assets/admin-settings.png)
 
 </details>
 
-### Upgrade, install manually or roll back
+<details>
+<summary>Upgrade from v1, install manually, or roll back</summary>
 
-Version 2 has its own plugin ID. Before switching from v1 or upstream, back up your plugin settings privately and finish or reconcile pending sends. Uninstall the previous version and restart Jellyfin because both versions use the same Web action and routes.
+Version 2 uses a different plugin ID. Back up your settings privately and settle pending sends. Uninstall v1 or the upstream plugin before installing v2 because they share Web actions and routes. Enter your SMTP settings and devices again. If you use an external service, retain its job store and configure its URL, token, and identity-header name.
 
-Enter SMTP settings and devices in the new dashboard. If you use an external delivery service, keep its job store and set the service URL, token and identity-header name for version 2 before switching.
+For a manual install, stop Jellyfin and extract the Books to Kindle and File Transformation ZIPs into separate versioned folders in the plugins directory. Start Jellyfin. To roll back, uninstall v2, restart, and restore the previous plugin and settings if needed. [Jellyfin plugin guide](https://jellyfin.org/docs/general/server/plugins/)
 
-For a manual install, download the Books to Kindle ZIP and the File Transformation ZIP for Jellyfin 12.4. Stop Jellyfin, extract each ZIP into a separate versioned folder in the plugins directory, then start Jellyfin.
-
-To roll back, uninstall version 2 and restart. Restore the previous version and its settings if needed. [Jellyfin plugin guide](https://jellyfin.org/docs/general/server/plugins/)
-
-## Upload and manage books
-
-Set up the [Books backend](backend/README.md) on a private HTTPS endpoint. Mount the same Books storage read-only in Jellyfin and read-write in the backend. Initialize a new Books library with one book and run a Jellyfin library scan before enabling uploads.
-
-In the plugin settings, select the **Books library**, enter the backend URL and upload key, and save. Select **Check saved storage mapping** to confirm that Jellyfin and the backend agree on the selected library and that the writer is ready. Give each account the upload and management permissions it needs in the backend. Keep the HTTPS origin and allowed client networks in the Jellyfin server settings described in the backend guide.
-
-In Jellyfin Web, open the Books library and select **Upload books**. Choose an EPUB or PDF, check the preview and detected title and author, then correct or confirm the result if prompted. Exact duplicates reuse the existing copy. For potential duplicates, review the match before selecting **Keep both**. After indexing, use **Open book** to view the result.
-
-Use **Trash** in the Books library to review and restore books. Use the built-in SMTP delivery mode with the reference backend. If you operate an external delivery worker, use a management backend that coordinates its Trash operations with that worker's source leases.
-
-## Kindle access
-
-In **SMTP mail server** mode, an administrator can choose who can use each device. In the plugin dashboard, open **Kindle recipients**, select accounts under **Jellyfin users** for the device, and save.
-
-- Leave the list empty to allow Jellyfin administrators only.
-- Select specific accounts to grant access to those accounts. Include your administrator account if you want to send to that Kindle.
-
-Readers need permission to see and download the book. The chooser lists enabled Kindles they can use.
-
-Version 2.0.0.0 restricts sending to Jellyfin administrators. **External delivery service** mode still requires a Jellyfin administrator and applies the service's access checks.
-
-## Configure your mail provider
-
-| Setting | Purelymail | Other SMTP providers |
-| --- | --- | --- |
-| Server | `smtp.purelymail.com` | Your provider's authenticated outgoing mail host |
-| Connection | Port 465 with TLS, or 587 with STARTTLS | Your provider's port and TLS mode |
-| Credentials | Full mailbox address and SMTP-scoped app password | SMTP username and password or app password |
-| Sender | An address the mailbox can send from | An address the provider and Amazon approve |
-
-The plugin uses outgoing mail. **Test saved connection** checks the connection and authentication without sending a book. Choose a provider that supports your installation's SMTP authentication. [Purelymail settings](https://support.purelymail.com/support/solutions/articles/159000430778-server-settings-imap-smtp-pop3-and-managesieve-protocols) · [Purelymail app passwords](https://purelymail.com/docs/twoFactorAuthentication)
+</details>
 
 ## Sending and delivery status
 
-Select **Send to Kindle** on the book page, then choose a device.
+Open a book you can download in Jellyfin Web. Select **Send to Kindle**, choose a device, and select **Send**. [Book page](docs/assets/book-action.png) · [Device chooser](docs/assets/chooser.png)
 
-[![Send to Kindle button on a Jellyfin book page](docs/assets/book-action-detail.png)](docs/assets/book-action.png)
+**Accepted by mail provider** confirms SMTP submission. Open the document on your Kindle to verify delivery. After a lost response, use **Retry** or **Check previous request** in the same tab. A different tab has its own history. If the job is unavailable or **unknown**, check Kindle before sending again.
 
-[![Kindle device and file format fields](docs/assets/chooser.png)](docs/assets/chooser.png)
+## Kindle access
 
-Administrators manage recipient addresses and credentials in the dashboard. Disable a device to remove its label from the chooser.
+In SMTP mode, open **Kindle recipients** in the plugin dashboard. Choose **Jellyfin users** for each device.
 
-Password and API key fields are write-only. Protect the Jellyfin data directory and its backups.
+- Leave the list empty for administrator-only access.
+- Select accounts to grant access. Include your administrator account if you want it to use that Kindle.
+- Each account also needs permission to see and download the book.
 
-In SMTP mode, receipts stay on disk so retries can recover after a restart. Receipt storage grows with use.
+## Upload and manage books
 
-To use **External delivery service** mode, set `KINDLE_DELIVERY_BASE_URL` and `KINDLE_DELIVERY_TOKEN` on the Jellyfin server. Select the mode in the plugin dashboard.
+The optional [self-hosted Books backend](backend/README.md) adds **Upload books** and **Trash** to Jellyfin Web.
 
-The service supplies devices, formats and job status. Configure metadata lookup, conversion and identification on the service. [Delivery API contract](docs/delivery-v1.md)
+1. Follow the backend guide to set up private HTTPS, storage, and account grants. Jellyfin reads the Books mount and the backend writes to it. Scan a new Books library with one seed book before enabling uploads.
+2. In the plugin settings, select your **Books library** and enter the backend URL and upload key. Save and run **Check saved storage mapping**.
+3. Open **Books → Upload books**. Review the preview, title, and author. Exact duplicates reuse the existing copy. For possible duplicates, check the match before choosing **Keep both**. Use **Open book** after indexing.
 
-**Accepted by mail provider** confirms SMTP submission. Open the document in the Kindle library to verify delivery.
+Open **Trash** to review and restore books. Pair the reference backend with built-in SMTP. A separate delivery worker needs a management backend that coordinates Trash with the worker's source leases.
 
-After a lost response, use **Retry** or **Check previous request** in the same browser tab to recover the same job. An independent tab has its own request history. If the earlier request is unavailable, verify delivery before sending again. An **unknown** status means the mail provider may have accepted the message. Check the receiving side before sending again.
+## Fill in missing EPUB metadata
+
+In SMTP mode, select **Look up metadata with Google Books** under **Book metadata**. Enter your API key. The plugin verifies an ISBN result against the EPUB's title or author. It fills missing fields on the outgoing EPUB and preserves the library file and its existing credits. PDFs go through as supplied.
+
+**Also search by title and author** is off by default. Enable it to let Google Books fill gaps when ISBN lookup falls short. A matching print edition can supply a description while the EPUB keeps its identifiers.
+
+<details>
+<summary>What did the Jev identification trial show?</summary>
+
+TypeSafe Jev identified a PDF from its title and author. A catalog check confirmed the match and showed that the PDF listed identifiers for other editions. The released plugin uses Google Books for EPUB metadata.
+
+</details>
 
 ## Troubleshooting
 
-- If the button is missing, confirm File Transformation is active and refresh Jellyfin Web. Open a book you can download. In SMTP mode, check that you can use an enabled Kindle. In external delivery service mode, sign in as an administrator.
-- If the connection test fails, check your provider's port and TLS settings, certificate trust, and whether you need an app password.
-- If your mail provider accepted the message and the book is missing, check the Kindle address and attachment size. Confirm Amazon approved your sender and look for a rejection notice.
+| Symptom | What to check |
+| --- | --- |
+| Missing Send to Kindle button | Confirm File Transformation is active, refresh Jellyfin Web, and open a book you can download. Check access to an enabled Kindle. External service mode requires a Jellyfin administrator. |
+| SMTP connection test fails | Check the port, TLS mode, certificate trust, and app password requirements. |
+| Mail accepted, book missing | Check the Kindle address, attachment size, Amazon sender approval, and rejection notices. |
+
+## External delivery
+
+For **External delivery service**, set `KINDLE_DELIVERY_BASE_URL` and `KINDLE_DELIVERY_TOKEN` on the Jellyfin server and select that mode. It requires a Jellyfin administrator. The service checks access and supplies devices, formats, and job status. Configure metadata and conversion there. [Delivery API contract](docs/delivery-v1.md)
+
+SMTP receipts persist on disk for crash recovery and grow with use.
 
 ## Build
 
-Install the .NET 10 SDK and run the build and tests.
+Use the .NET 10 SDK to build and test.
 
 ```sh
 dotnet build -c Release
@@ -135,8 +104,6 @@ dotnet test
 
 ## Upstream and license
 
-Books to Kindle is a fork of vitorpy/jellyfin-send-to-kindle, based on upstream v1.0.0.5. Both projects use the GNU General Public License, version 3 or later. [Upstream repository](https://github.com/vitorpy/jellyfin-send-to-kindle) · [Upstream release](https://github.com/vitorpy/jellyfin-send-to-kindle/releases/tag/v1.0.0.5) · [License notice](LICENSE) · [Full GPL text](COPYING)
+Books to Kindle builds on [vitorpy's Send to Kindle v1.0.0.5](https://github.com/vitorpy/jellyfin-send-to-kindle/releases/tag/v1.0.0.5). Both projects use [GPL-3.0-or-later](LICENSE). [Full license text](COPYING)
 
-The November 2026 releases added Jellyfin 12.4 support, a device and format chooser, per-device access and retry handling. AI coding agents contributed most of the fork's development.
-
-The website uses original generated artwork. [Website fonts and licenses](docs/assets/fonts/)
+AI coding agents contributed most of the fork's development. The project site uses original generated artwork and [openly licensed fonts](docs/assets/fonts/).
