@@ -4,6 +4,13 @@ Send EPUB and PDF books from **Jellyfin Web** to your Kindle through your own ma
 
 [Install](#install) · [Kindle access](#kindle-access) · [Uploads and Trash](#upload-and-manage-books) · [Troubleshooting](#troubleshooting) · [Project site](https://adambkovacs.github.io/jellyfin-send-to-kindle/)
 
+<a href="docs/assets/reading-jacket-v2-still.svg" title="Open the still illustration">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/reading-jacket-v2-still.svg">
+  <img src="docs/assets/reading-jacket-v3.svg" alt="A vermilion book and an e-reader share the same engraving">
+</picture>
+</a>
+
 ## Install
 
 Use **Jellyfin Server 12.4.0** with Jellyfin Web. Add both catalog URLs under **Dashboard → Plugins → Repositories**.
@@ -29,7 +36,9 @@ https://adambkovacs.github.io/jellyfin-send-to-kindle/manifest.json
 
 **Test saved connection** checks SMTP authentication without sending a book. The dashboard keeps password and API key fields write-only. Protect the Jellyfin data directory and its backups.
 
-[Purelymail server settings](https://support.purelymail.com/support/solutions/articles/159000430778-server-settings-imap-smtp-pop3-and-managesieve-protocols) · [App passwords](https://purelymail.com/docs/twoFactorAuthentication) · [Dashboard screenshot](docs/assets/admin-settings.png)
+[Purelymail server settings](https://support.purelymail.com/support/solutions/articles/159000430778-server-settings-imap-smtp-pop3-and-managesieve-protocols) · [App passwords](https://purelymail.com/docs/twoFactorAuthentication)
+
+![Books to Kindle dashboard with SMTP settings, recipients and optional metadata](docs/assets/admin-settings.png)
 
 </details>
 
@@ -44,7 +53,11 @@ For a manual install, stop Jellyfin and extract the Books to Kindle and File Tra
 
 ## Sending and delivery status
 
-Open a book you can download in Jellyfin Web. Select **Send to Kindle**, choose a device, and select **Send**. [Book page](docs/assets/book-action.png) · [Device chooser](docs/assets/chooser.png)
+Open a book you can download in Jellyfin Web. Select **Send to Kindle**, choose a device, and select **Send**.
+
+[![Send to Kindle button on a Jellyfin book page](docs/assets/book-action-detail.png)](docs/assets/book-action.png)
+
+[![Kindle device and file format fields](docs/assets/chooser.png)](docs/assets/chooser.png)
 
 **Accepted by mail provider** confirms SMTP submission. Open the document on your Kindle to verify delivery. After a lost response, use **Retry** or **Check previous request** in the same tab. A different tab has its own history. If the job is unavailable or **unknown**, check Kindle before sending again.
 
@@ -67,6 +80,13 @@ The optional [self-hosted Books backend](backend/README.md) adds **Upload books*
 Open **Trash** to review and restore books. Pair the reference backend with built-in SMTP. A separate delivery worker needs a management backend that coordinates Trash with the worker's source leases.
 
 ## Fill in missing EPUB metadata
+
+<a href="docs/assets/edition-proof-v2-still.svg" title="Open the still illustration">
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/edition-proof-v2-still.svg">
+  <img src="docs/assets/edition-proof-v2.svg" alt="A library EPUB's ISBN goes to Google Books, and the matching record supplies the outgoing copy's missing author credit">
+</picture>
+</a>
 
 In SMTP mode, select **Look up metadata with Google Books** under **Book metadata**. Enter your API key. The plugin verifies an ISBN result against the EPUB's title or author. It fills missing fields on the outgoing EPUB and preserves the library file and its existing credits. PDFs go through as supplied.
 
