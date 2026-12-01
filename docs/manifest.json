@@ -8,6 +8,14 @@
     "category": "General",
     "versions": [
       {
+        "version": "2.3.0.1",
+        "changelog": "Keep a replacement upload card active when an older upload expires in another tab.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/adambkovacs/jellyfin-send-to-kindle/releases/download/v2.3.0.1/books-to-kindle_2.3.0.1.zip",
+        "checksum": "798feabe9835c0e625cd6c1a1ecfbd8d",
+        "timestamp": "2026-12-01T00:44:07Z"
+      },
+      {
         "version": "2.3.0.0",
         "changelog": "Add reviewed uploads and Trash and Restore with an optional self-hosted Books backend.",
         "targetAbi": "12.4.0.0",
